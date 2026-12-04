@@ -1,0 +1,49 @@
+import os
+import secrets
+import click
+from flask import Flask, render_template
+from .extensions import db, login_manager, migrate, csrf
+
+def create_app(test_config=None):
+    app = Flask(__name__, instance_relative_config=True)
+    app.config.from_object('config.Config')
+    if test_config:
+        app.config.update(test_config)
+    os.makedirs(app.instance_path, exist_ok=True)
+    if not app.config['SECRET_KEY']:
+        app.config['SECRET_KEY'] = secrets.token_hex(32)
+        app.logger.warning('Configure SECRET_KEY for persistent sessions.')
+    db.init_app(app)
+    login_manager.init_app(app)
+    login_manager.login_view = 'auth.login'
+    migrate.init_app(app, db)
+    csrf.init_app(app)
+    from .models import User, Lead
+    @login_manager.user_loader
+    def cargar_usuario(user_id):
+        try:
+            return db.session.get(User, int(user_id))
+        except (TypeError, ValueError):
+            return None
+    from .blueprints.main import bp as main_bp
+    from .blueprints.auth import bp as auth_bp
+    from .blueprints.admin import bp as admin_bp
+    for bp in (main_bp, auth_bp, admin_bp):
+        app.register_blueprint(bp)
+    @app.cli.command('init-db')
+    def init_db():
+        db.create_all()
+        click.echo('Base de datos preparada.')
+    @app.cli.command('create-admin')
+    @click.option('--username', prompt=True)
+    @click.password_option()
+    def create_admin(username, password):
+        if len(password) < 12 or User.query.filter_by(username=username).first():
+            raise click.ClickException('Usuario existente o contraseña menor de 12 caracteres.')
+        user = User(username=username)
+        user.set_password(password)
+        db.session.add(user)
+        db.session.commit()
+    with app.app_context():
+        db.create_all()
+    return app

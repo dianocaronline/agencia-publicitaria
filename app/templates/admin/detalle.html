@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<section class="form"><h1>{{lead.negocio}}</h1><p>{{lead.nombre}} · {{lead.contacto}}</p><p>{{lead.servicio}}</p><p>{{lead.mensaje}}</p><form method="post">{{form.hidden_tag()}}{{form.estado.label}}{{form.estado()}}<button>Guardar estado</button></form><a href="/os/">Volver</a></section>{% endblock %}
