@@ -46,4 +46,6 @@ def create_app(test_config=None):
         db.session.commit()
     with app.app_context():
         db.create_all()
+        from .services.bootstrap import bootstrap_admin
+        bootstrap_admin(app)
     return app
