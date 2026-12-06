@@ -27,3 +27,8 @@ def robots():
 @bp.get('/sitemap.xml')
 def sitemap():
     return Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://evoluciono.net/</loc></url><url><loc>https://evoluciono.net/contacto</loc></url></urlset>', mimetype='application/xml')
+
+@bp.get('/google49143ae5087b7628.html')
+def google_verification():
+    from flask import current_app
+    return current_app.send_static_file('google49143ae5087b7628.html')
