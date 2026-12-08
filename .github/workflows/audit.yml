@@ -36,6 +36,7 @@ jobs:
           cat server.log
           exit 1
       - run: python tests/audit_browser.py
+      - run: PYTHONPATH=. python tests/audit_business.py
       - run: python tests/audit_load.py
         if: success() || failure()
       - uses: actions/upload-artifact@v4
