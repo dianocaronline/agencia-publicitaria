@@ -180,3 +180,25 @@ class Renewal(db.Model):
     paid_on = db.Column(db.Date, nullable=False)
     reference = db.Column(db.String(200), nullable=False)
     __table_args__ = (db.UniqueConstraint('subscription_id','previous_due'),)
+
+class SiteImage(db.Model):
+    __tablename__ = 'site_images'
+    slot = db.Column(db.String(20), primary_key=True)
+    data = db.Column(db.LargeBinary, nullable=False)
+    alt = db.Column(db.String(200), nullable=False)
+
+class PortfolioItem(db.Model):
+    __tablename__ = 'portfolio_items'
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(150), nullable=False)
+    division = db.Column(db.String(20), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    video_url = db.Column(db.String(2000), nullable=False, default='')
+    image = db.Column(db.LargeBinary, nullable=True)
+    alt = db.Column(db.String(200), nullable=False, default='')
+    published = db.Column(db.Boolean, nullable=False, default=False)
+    authorized = db.Column(db.Boolean, nullable=False, default=False)
+
+    @property
+    def has_image(self):
+        return self.image is not None

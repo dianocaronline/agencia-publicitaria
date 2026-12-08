@@ -53,11 +53,11 @@ def division(slug):
 
 @bp.get('/paquetes')
 def paquetes():
-    return render_template('main/paquetes.html', offers=list(CATALOG.values()), divisions=DIVISIONS)
+    return render_template('main/paquetes.html', offers=public_catalog(), divisions=DIVISIONS)
 
 @bp.get('/portafolio')
 def portafolio():
-    return render_template('main/portafolio.html', divisions=DIVISIONS.values())
+    return render_template('main/portafolio.html', divisions=DIVISIONS.values(), works=PortfolioItem.query.filter_by(published=True,authorized=True).options(defer(PortfolioItem.image)).order_by(PortfolioItem.id.desc()).limit(60).all())
 
 from app.models import ConnectLink
 from app.services.connect import parse_content, valid_destination
@@ -76,3 +76,30 @@ def connect_public(code):
     response.headers['Cache-Control']='no-store'
     response.headers['X-Robots-Tag']='noindex, nofollow'
     return response
+
+from app.models import SiteImage, PortfolioItem
+from sqlalchemy.orm import defer
+from app.services.media import SLOTS
+
+@bp.app_context_processor
+def site_media():
+    alts=dict(db.session.query(SiteImage.slot,SiteImage.alt).all())
+    def picture(slot):
+        return url_for('main.site_image',slot=slot)
+    return dict(site_picture=picture,site_alts=alts)
+
+@bp.get('/imagen/<slot>')
+def site_image(slot):
+    if slot not in SLOTS:
+        abort(404)
+    item=db.session.get(SiteImage,slot)
+    if item is None:
+        return redirect(url_for('static',filename='img/'+slot+'.svg'),code=302)
+    return Response(item.data,mimetype='image/webp',headers={'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'})
+
+@bp.get('/portafolio/<int:item_id>/imagen')
+def portfolio_image(item_id):
+    item=PortfolioItem.query.filter_by(id=item_id,published=True,authorized=True).first_or_404()
+    if not item.image:
+        abort(404)
+    return Response(item.image,mimetype='image/webp',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})

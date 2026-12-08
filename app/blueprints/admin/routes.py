@@ -426,3 +426,63 @@ def renovar_suscripcion(sid):
             db.session.rollback()
             flash('No se registró la renovación. Revisa los datos o si ya fue registrada.')
     return render_template('admin/suscripcion_renovar.html',s=s,today=date.today(),history=Renewal.query.filter_by(subscription_id=s.id).order_by(Renewal.id.desc()).all())
+
+from app.models import SiteImage, PortfolioItem
+from app.services.media import SLOTS, prepare_image
+
+@bp.get('/contenidos')
+def contenidos():
+    return render_template('admin/contenidos.html',slots=SLOTS,works=PortfolioItem.query.order_by(PortfolioItem.id.desc()).all())
+
+@bp.post('/contenidos/imagen/<slot>')
+def guardar_imagen(slot):
+    if slot not in SLOTS:
+        abort(404)
+    try:
+        upload=request.files.get('image')
+        alt=request.form.get('alt','').strip()
+        if not upload or not alt or len(alt)>200:
+            raise ValueError('Selecciona una imagen y escribe su descripción.')
+        data=prepare_image(upload)
+        item=db.session.get(SiteImage,slot)
+        if item is None:
+            item=SiteImage(slot=slot)
+            db.session.add(item)
+        item.data,item.alt=data,alt
+        db.session.commit()
+        flash('Imagen actualizada.')
+    except ValueError as exc:
+        db.session.rollback()
+        flash(str(exc))
+    return redirect(url_for('admin.contenidos'))
+
+@bp.route('/contenidos/trabajo/nuevo',methods=['GET','POST'])
+@bp.route('/contenidos/trabajo/<int:item_id>',methods=['GET','POST'])
+def editar_trabajo(item_id=None):
+    item=db.get_or_404(PortfolioItem,item_id) if item_id else None
+    if request.method=='POST':
+        try:
+            title=request.form.get('title','').strip()
+            division=request.form.get('division')
+            description=request.form.get('description','').strip()
+            alt=request.form.get('alt','').strip()
+            video=request.form.get('video_url','').strip()
+            authorized=request.form.get('authorized')=='1'
+            published=request.form.get('published')=='1'
+            upload=request.files.get('image')
+            if not title or len(title)>150 or division not in SLOTS[1:] or not description or len(description)>5000 or len(alt)>200 or (video and not valid_destination(video)) or (published and not authorized):
+                raise ValueError('Revisa los datos y la autorización de publicación.')
+            data=prepare_image(upload) if upload and upload.filename else (item.image if item else None)
+            if data and not alt:
+                raise ValueError('Escribe una descripción de la fotografía.')
+            if item is None:
+                item=PortfolioItem()
+                db.session.add(item)
+            item.title,item.division,item.description,item.alt=title,division,description,alt
+            item.video_url,item.image,item.authorized,item.published=video,data,authorized,published
+            db.session.commit()
+            return redirect(url_for('admin.contenidos'))
+        except ValueError as exc:
+            db.session.rollback()
+            flash(str(exc))
+    return render_template('admin/trabajo.html',item=item,divisions=SLOTS[1:])
