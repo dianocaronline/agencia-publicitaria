@@ -48,4 +48,6 @@ def create_app(test_config=None):
         db.create_all()
         from .services.bootstrap import bootstrap_admin
         bootstrap_admin(app)
+        from .services.catalog import seed_catalog
+        seed_catalog()
     return app

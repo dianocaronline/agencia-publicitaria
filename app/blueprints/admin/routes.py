@@ -41,3 +41,28 @@ def detalle(lead_id):
         flash('Estado actualizado.')
         return redirect(url_for('admin.detalle',lead_id=lead.id))
     return render_template('admin/detalle.html', lead=lead, form=form)
+
+from uuid import uuid4
+from app.models import CatalogProduct
+from app.forms import CatalogForm
+
+@bp.get('/catalogo')
+def catalogo():
+    products = CatalogProduct.query.order_by(CatalogProduct.position, CatalogProduct.id).all()
+    return render_template('admin/catalogo.html', products=products)
+
+@bp.route('/catalogo/nuevo', methods=['GET','POST'])
+@bp.route('/catalogo/<product_id>/editar', methods=['GET','POST'])
+def editar_producto(product_id=None):
+    product = db.get_or_404(CatalogProduct, product_id) if product_id else None
+    form = CatalogForm(obj=product)
+    if form.validate_on_submit():
+        if product is None:
+            product = CatalogProduct(id=uuid4().hex)
+            db.session.add(product)
+        for field in ('division','name','price','unit','features','is_package','active','position'):
+            setattr(product, field, getattr(form, field).data)
+        db.session.commit()
+        flash('Producto guardado. El sitio comercial refleja el cambio.')
+        return redirect(url_for('admin.catalogo'))
+    return render_template('admin/producto.html', form=form, product=product)

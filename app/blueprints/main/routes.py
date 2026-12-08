@@ -4,7 +4,7 @@ from app.forms import ContactoForm
 from app.models import Lead
 from . import bp
 from .divisions import DIVISIONS
-from .catalog import CATALOG
+from app.services.catalog import public_catalog
 @bp.get('/')
 def inicio():
     return render_template('main/index.html')
@@ -14,7 +14,7 @@ def contacto():
     if request.method == 'GET' and request.args.get('servicio') in DIVISIONS:
         form.servicio.data = request.args['servicio']
     if request.method == 'GET':
-        product = CATALOG.get(request.args.get('producto', ''))
+        product = next((p for p in public_catalog() if p['id'] == request.args.get('producto')), None)
         if product:
             form.servicio.data = product['division']
             form.mensaje.data = 'Me interesa: ' + product['name'] + '. Solicito información y cotización.'
@@ -49,7 +49,7 @@ def division(slug):
     item = DIVISIONS.get(slug)
     if item is None:
         abort(404)
-    return render_template('main/division.html', division=item, divisions=DIVISIONS.values(), offers=[p for p in CATALOG.values() if p['division'] == slug])
+    return render_template('main/division.html', division=item, divisions=DIVISIONS.values(), offers=[p for p in public_catalog() if p['division'] == slug])
 
 @bp.get('/paquetes')
 def paquetes():

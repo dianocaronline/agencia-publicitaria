@@ -14,3 +14,16 @@ class LoginForm(FlaskForm):
     password = PasswordField('Contraseña', validators=[DataRequired(),Length(max=256)])
 class EstadoForm(FlaskForm):
     estado = SelectField('Estado', choices=[(x,x.capitalize()) for x in ('nuevo','contactado','propuesta','cerrado','descartado')], validators=[DataRequired()])
+
+from wtforms import DecimalField, BooleanField, IntegerField
+from wtforms.validators import Optional, NumberRange, InputRequired
+
+class CatalogForm(FlaskForm):
+    division = SelectField('División', choices=SERVICIOS[:-1], validators=[DataRequired()])
+    name = StringField('Nombre', validators=[DataRequired(), Length(max=150)])
+    price = DecimalField('Precio MXN (vacío = a cotizar)', places=2, validators=[Optional(), NumberRange(min=0,max=9999999999)])
+    unit = StringField('Unidad de cobro', validators=[DataRequired(), Length(max=50)])
+    features = TextAreaField('Características (una por línea)', validators=[DataRequired(), Length(max=5000)])
+    is_package = BooleanField('Es paquete')
+    active = BooleanField('Visible en el sitio', default=True)
+    position = IntegerField('Orden', default=100, validators=[InputRequired(), NumberRange(min=0,max=10000)])

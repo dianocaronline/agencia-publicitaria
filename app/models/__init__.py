@@ -25,3 +25,20 @@ class Lead(db.Model):
     mensaje = db.Column(db.Text, nullable=False)
     estado = db.Column(db.String(20), default='nuevo', nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+class CatalogProduct(db.Model):
+    __tablename__ = 'catalog_products'
+    id = db.Column(db.String(80), primary_key=True)
+    division = db.Column(db.String(20), nullable=False)
+    name = db.Column(db.String(150), nullable=False)
+    price = db.Column(db.Numeric(12,2), nullable=True)
+    unit = db.Column(db.String(50), nullable=False)
+    features = db.Column(db.Text, nullable=False)
+    is_package = db.Column(db.Boolean, nullable=False, default=False)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    position = db.Column(db.Integer, nullable=False, default=100)
+
+    def public_data(self):
+        return dict(id=self.id, division=self.division, name=self.name,
+                    price=(format(self.price, ',.2f').removesuffix('.00') if self.price is not None else ''),
+                    unit=self.unit, features=self.features.splitlines(), is_package=self.is_package)
