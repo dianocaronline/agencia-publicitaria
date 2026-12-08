@@ -327,6 +327,7 @@ def finanzas():
         abort(400)
     income = db.session.query(func.sum(ProjectPayment.amount)).filter(ProjectPayment.paid_on.between(start,end)).scalar() or Decimal('0')
     expenses = Expense.query.filter(Expense.paid_on.between(start,end)).order_by(Expense.paid_on.desc(),Expense.id.desc()).all()
+    income += db.session.query(func.sum(Renewal.amount)).filter(Renewal.paid_on.between(start,end)).scalar() or Decimal('0')
     outflow = sum((e.amount for e in expenses),Decimal('0'))
     paid_by_project = dict(db.session.query(ProjectPayment.project_id,func.sum(ProjectPayment.amount)).group_by(ProjectPayment.project_id).all())
     costs_by_project = dict(db.session.query(Expense.project_id,func.sum(Expense.amount)).filter(Expense.project_id.isnot(None)).group_by(Expense.project_id).all())
@@ -361,3 +362,67 @@ def nuevo_gasto():
             db.session.rollback()
             flash('Revisa importe, fecha y clasificación del gasto.')
     return render_template('admin/gasto.html',projects=projects,categories=EXPENSE_CATEGORIES,divisions=FINANCE_DIVISIONS,today=date.today().isoformat())
+
+from app.models import Subscription, Renewal
+from app.services.subscriptions import advance_due
+
+@bp.get('/suscripciones')
+def suscripciones():
+    today=date.today()
+    items=Subscription.query.order_by(Subscription.due_date,Subscription.id).all()
+    mrr=sum((s.amount/s.months for s in items if s.active and s.due_date>=today),Decimal('0'))
+    return render_template('admin/suscripciones.html',items=items,today=today,soon=today+timedelta(days=30),mrr=money(mrr),arr=money(mrr*12))
+
+@bp.route('/suscripciones/nueva',methods=['GET','POST'])
+@bp.route('/suscripciones/<int:sid>/editar',methods=['GET','POST'])
+def editar_suscripcion(sid=None):
+    s=db.get_or_404(Subscription,sid) if sid else None
+    if request.method=='POST':
+        try:
+            client_id=int(request.form.get('client_id',''))
+            client=db.session.get(Client,client_id)
+            connect_id=int(request.form['connect_id']) if request.form.get('connect_id') else None
+            link=db.session.get(ConnectLink,connect_id) if connect_id else None
+            name=request.form.get('name','').strip()
+            division=request.form.get('division')
+            amount=money(Decimal(request.form.get('amount','')))
+            months=int(request.form.get('months',''))
+            due=date.fromisoformat(request.form.get('due_date',''))
+            if not client or (connect_id and (not link or link.client_id!=client_id)) or not name or len(name)>150 or division not in FINANCE_DIVISIONS[:-1] or not amount.is_finite() or not 0<amount<=Decimal('9999999999') or months not in (1,3,6,12):
+                raise ValueError('Datos inválidos.')
+            if s is None:
+                s=Subscription(client_id=client_id,due_date=due)
+                db.session.add(s)
+            elif s.client_id!=client_id or s.due_date!=due:
+                raise ValueError('El cliente y vencimiento inicial no se modifican; registra una renovación.')
+            s.connect_id,s.name,s.division,s.amount,s.months=connect_id,name,division,amount,months
+            s.active=request.form.get('active')=='1'
+            db.session.commit()
+            return redirect(url_for('admin.suscripciones'))
+        except (ValueError,InvalidOperation,OverflowError):
+            db.session.rollback()
+            flash('Revisa los datos. El producto debe pertenecer al cliente; el vencimiento existente se actualiza mediante renovación.')
+    return render_template('admin/suscripcion_edit.html',s=s,clients=Client.query.order_by(Client.business).all(),links=ConnectLink.query.order_by(ConnectLink.title).all(),divisions=FINANCE_DIVISIONS[:-1],today=date.today())
+
+@bp.route('/suscripciones/<int:sid>/renovar',methods=['GET','POST'])
+def renovar_suscripcion(sid):
+    s=db.get_or_404(Subscription,sid)
+    if request.method=='POST':
+        try:
+            s=Subscription.query.filter_by(id=sid).with_for_update().populate_existing().one()
+            if not s.active or request.form.get('expected_due')!=s.due_date.isoformat():
+                raise ValueError('Suscripción inactiva o modificada. Actualiza la página.')
+            paid_on=date.fromisoformat(request.form.get('paid_on',''))
+            reference=request.form.get('reference','').strip()
+            if paid_on>date.today() or not reference or len(reference)>200:
+                raise ValueError('Fecha o referencia inválida.')
+            next_due=advance_due(s.due_date,s.months)
+            db.session.add(Renewal(subscription_id=s.id,previous_due=s.due_date,next_due=next_due,amount=s.amount,paid_on=paid_on,reference=reference))
+            s.due_date=next_due
+            db.session.commit()
+            flash('Renovación registrada en Finanzas.')
+            return redirect(url_for('admin.suscripciones'))
+        except (ValueError,IntegrityError,OverflowError):
+            db.session.rollback()
+            flash('No se registró la renovación. Revisa los datos o si ya fue registrada.')
+    return render_template('admin/suscripcion_renovar.html',s=s,today=date.today(),history=Renewal.query.filter_by(subscription_id=s.id).order_by(Renewal.id.desc()).all())

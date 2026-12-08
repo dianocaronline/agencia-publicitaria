@@ -155,3 +155,28 @@ class Expense(db.Model):
     amount = db.Column(db.Numeric(16,2), nullable=False)
     paid_on = db.Column(db.Date, nullable=False)
     project = db.relationship('Project')
+
+class Subscription(db.Model):
+    __tablename__ = 'subscriptions'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
+    connect_id = db.Column(db.Integer, db.ForeignKey('connect_links.id'), nullable=True)
+    name = db.Column(db.String(150), nullable=False)
+    division = db.Column(db.String(20), nullable=False)
+    amount = db.Column(db.Numeric(12,2), nullable=False)
+    months = db.Column(db.Integer, nullable=False)
+    due_date = db.Column(db.Date, nullable=False)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    client = db.relationship('Client')
+    link = db.relationship('ConnectLink')
+
+class Renewal(db.Model):
+    __tablename__ = 'subscription_renewals'
+    id = db.Column(db.Integer, primary_key=True)
+    subscription_id = db.Column(db.Integer, db.ForeignKey('subscriptions.id'), nullable=False)
+    previous_due = db.Column(db.Date, nullable=False)
+    next_due = db.Column(db.Date, nullable=False)
+    amount = db.Column(db.Numeric(12,2), nullable=False)
+    paid_on = db.Column(db.Date, nullable=False)
+    reference = db.Column(db.String(200), nullable=False)
+    __table_args__ = (db.UniqueConstraint('subscription_id','previous_due'),)
