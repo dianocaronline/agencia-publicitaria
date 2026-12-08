@@ -308,3 +308,56 @@ def acceso_cliente(client_id):
                 flash('Usuario duplicado o cuenta ya existente.')
                 account=ClientAccount.query.filter_by(client_id=client.id).first()
     return render_template('admin/acceso_cliente.html',client=client,account=account)
+
+from app.models import Expense
+from sqlalchemy import func
+
+EXPENSE_CATEGORIES = ('infraestructura','publicidad','materiales','transporte','servicios','equipo','otros')
+FINANCE_DIVISIONS = ('media','tech','connect','ai','cloud','general')
+
+@bp.get('/finanzas')
+def finanzas():
+    today = date.today()
+    try:
+        start = date.fromisoformat(request.args.get('desde',today.replace(day=1).isoformat()))
+        end = date.fromisoformat(request.args.get('hasta',today.isoformat()))
+        if start>end:
+            raise ValueError()
+    except ValueError:
+        abort(400)
+    income = db.session.query(func.sum(ProjectPayment.amount)).filter(ProjectPayment.paid_on.between(start,end)).scalar() or Decimal('0')
+    expenses = Expense.query.filter(Expense.paid_on.between(start,end)).order_by(Expense.paid_on.desc(),Expense.id.desc()).all()
+    outflow = sum((e.amount for e in expenses),Decimal('0'))
+    paid_by_project = dict(db.session.query(ProjectPayment.project_id,func.sum(ProjectPayment.amount)).group_by(ProjectPayment.project_id).all())
+    costs_by_project = dict(db.session.query(Expense.project_id,func.sum(Expense.amount)).filter(Expense.project_id.isnot(None)).group_by(Expense.project_id).all())
+    rows = []
+    for p in Project.query.all():
+        paid = paid_by_project.get(p.id,Decimal('0'))
+        costs = costs_by_project.get(p.id,Decimal('0'))
+        rows.append(dict(project=p,paid=paid,costs=costs,balance=p.quote.total-paid,net=paid-costs))
+    receivable = sum((r['balance'] for r in rows if r['project'].status!='cancelado'),Decimal('0'))
+    by_division = {d:sum((e.amount for e in expenses if e.division==d),Decimal('0')) for d in FINANCE_DIVISIONS}
+    return render_template('admin/finanzas.html',start=start,end=end,income=income,outflow=outflow,receivable=receivable,rows=rows,expenses=expenses,by_division=by_division)
+
+@bp.route('/finanzas/gastos/nuevo',methods=['GET','POST'])
+def nuevo_gasto():
+    projects = Project.query.order_by(Project.id.desc()).all()
+    if request.method=='POST':
+        try:
+            amount=money(Decimal(request.form.get('amount','')))
+            paid_on=date.fromisoformat(request.form.get('paid_on',''))
+            category=request.form.get('category')
+            division=request.form.get('division')
+            description=request.form.get('description','').strip()
+            raw_project=request.form.get('project_id','')
+            project_id=int(raw_project) if raw_project else None
+            if not amount.is_finite() or not 0<amount<=Decimal('999999999999') or paid_on>date.today() or category not in EXPENSE_CATEGORIES or division not in FINANCE_DIVISIONS or not description or len(description)>200 or (project_id is not None and not db.session.get(Project,project_id)):
+                raise ValueError('Revisa los datos del gasto.')
+            db.session.add(Expense(project_id=project_id,division=division,category=category,description=description,amount=amount,paid_on=paid_on))
+            db.session.commit()
+            flash('Gasto registrado.')
+            return redirect(url_for('admin.finanzas'))
+        except (ValueError,InvalidOperation,OverflowError):
+            db.session.rollback()
+            flash('Revisa importe, fecha y clasificación del gasto.')
+    return render_template('admin/gasto.html',projects=projects,categories=EXPENSE_CATEGORIES,divisions=FINANCE_DIVISIONS,today=date.today().isoformat())

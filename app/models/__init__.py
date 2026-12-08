@@ -144,3 +144,14 @@ class ClientAccount(UserMixin, db.Model):
         self.password_hash = generate_password_hash(password)
     def check_password(self, password):
         return check_password_hash(self.password_hash, password)
+
+class Expense(db.Model):
+    __tablename__ = 'expenses'
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id'), nullable=True)
+    division = db.Column(db.String(20), nullable=False)
+    category = db.Column(db.String(40), nullable=False)
+    description = db.Column(db.String(200), nullable=False)
+    amount = db.Column(db.Numeric(16,2), nullable=False)
+    paid_on = db.Column(db.Date, nullable=False)
+    project = db.relationship('Project')
