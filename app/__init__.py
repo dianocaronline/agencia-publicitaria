@@ -18,17 +18,22 @@ def create_app(test_config=None):
     login_manager.login_view = 'auth.login'
     migrate.init_app(app, db)
     csrf.init_app(app)
-    from .models import User, Lead
+    from .models import User, Lead, ClientAccount
     @login_manager.user_loader
     def cargar_usuario(user_id):
         try:
+            if user_id.startswith('client:'):
+                _, account_id, version = user_id.split(':')
+                account = db.session.get(ClientAccount, int(account_id))
+                return account if account and account.enabled and account.session_version == int(version) else None
             return db.session.get(User, int(user_id))
         except (TypeError, ValueError):
             return None
     from .blueprints.main import bp as main_bp
     from .blueprints.auth import bp as auth_bp
     from .blueprints.admin import bp as admin_bp
-    for bp in (main_bp, auth_bp, admin_bp):
+    from .blueprints.portal import bp as portal_bp
+    for bp in (main_bp, auth_bp, admin_bp, portal_bp):
         app.register_blueprint(bp)
     @app.cli.command('init-db')
     def init_db():

@@ -123,3 +123,24 @@ class ConnectLink(db.Model):
     active = db.Column(db.Boolean, nullable=False, default=True)
     visits = db.Column(db.BigInteger, nullable=False, default=0)
     client = db.relationship('Client')
+
+class ClientAccount(UserMixin, db.Model):
+    __tablename__ = 'client_accounts'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), unique=True, nullable=False)
+    username = db.Column(db.String(80), unique=True, nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+    enabled = db.Column(db.Boolean, nullable=False, default=True)
+    must_change = db.Column(db.Boolean, nullable=False, default=True)
+    session_version = db.Column(db.Integer, nullable=False, default=1)
+    client = db.relationship('Client')
+    is_active_admin = False
+    @property
+    def is_active(self):
+        return self.enabled
+    def get_id(self):
+        return f'client:{self.id}:{self.session_version}'
+    def set_password(self, password):
+        self.password_hash = generate_password_hash(password)
+    def check_password(self, password):
+        return check_password_hash(self.password_hash, password)

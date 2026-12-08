@@ -276,3 +276,35 @@ def connect_qr(link_id):
     qr.make_image(fill_color='black',back_color='white').save(buffer,format='PNG')
     buffer.seek(0)
     return send_file(buffer,mimetype='image/png',as_attachment=True,download_name='EV-CONNECT-'+link.code+'.png')
+
+from app.models import ClientAccount
+
+@bp.route('/clientes/<int:client_id>/acceso',methods=['GET','POST'])
+def acceso_cliente(client_id):
+    client=db.get_or_404(Client,client_id)
+    account=ClientAccount.query.filter_by(client_id=client.id).first()
+    if request.method=='POST':
+        username=request.form.get('username','').strip().lower()
+        password=request.form.get('password','')
+        enabled=request.form.get('enabled')=='1'
+        if not username or len(username)>80 or (password and not 12<=len(password)<=256) or (account is None and not password):
+            flash('Usuario requerido y contraseña inicial de 12 a 256 caracteres.')
+        else:
+            try:
+                if account is None:
+                    account=ClientAccount(client_id=client.id,session_version=1)
+                    db.session.add(account)
+                else:
+                    account.session_version+=1
+                account.username,account.enabled=username,enabled
+                if password:
+                    account.set_password(password)
+                    account.must_change=True
+                db.session.commit()
+                flash('Acceso actualizado.')
+                return redirect(url_for('admin.clientes'))
+            except IntegrityError:
+                db.session.rollback()
+                flash('Usuario duplicado o cuenta ya existente.')
+                account=ClientAccount.query.filter_by(client_id=client.id).first()
+    return render_template('admin/acceso_cliente.html',client=client,account=account)
