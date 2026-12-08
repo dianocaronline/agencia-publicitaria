@@ -109,3 +109,17 @@ class ProjectPayment(db.Model):
     amount = db.Column(db.Numeric(16,2), nullable=False)
     paid_on = db.Column(db.Date, nullable=False)
     reference = db.Column(db.String(200), nullable=False)
+
+class ConnectLink(db.Model):
+    __tablename__ = 'connect_links'
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(40), unique=True, nullable=False)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=True)
+    kind = db.Column(db.String(20), nullable=False)
+    title = db.Column(db.String(150), nullable=False)
+    description = db.Column(db.Text, nullable=False, default='')
+    destination = db.Column(db.String(2000), nullable=False, default='')
+    content = db.Column(db.Text, nullable=False, default='')
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    visits = db.Column(db.BigInteger, nullable=False, default=0)
+    client = db.relationship('Client')

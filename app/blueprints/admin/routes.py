@@ -220,3 +220,59 @@ def actualizar_proyecto(project_id):
         db.session.rollback()
         flash(str(exc) if isinstance(exc,ValueError) else 'Importe inválido.')
     return redirect(url_for('admin.proyecto',project_id=project_id))
+
+from app.models import ConnectLink
+from app.services.connect import valid_destination, parse_content
+from secrets import token_urlsafe
+from io import BytesIO
+
+@bp.get('/connect')
+def connect():
+    return render_template('admin/connect.html', links=ConnectLink.query.order_by(ConnectLink.id.desc()).all())
+
+@bp.route('/connect/nuevo',methods=['GET','POST'])
+@bp.route('/connect/<int:link_id>/editar',methods=['GET','POST'])
+def editar_connect(link_id=None):
+    link = db.get_or_404(ConnectLink,link_id) if link_id else None
+    if request.method=='POST':
+        try:
+            kind=request.form.get('kind')
+            title=request.form.get('title','').strip()
+            description=request.form.get('description','').strip()
+            destination=request.form.get('destination','').strip()
+            content=request.form.get('content','').strip()
+            client_id=request.form.get('client_id',type=int)
+            if kind not in ('enlace','perfil','menu') or not title or len(title)>150 or len(description)>3000 or len(content)>20000 or len(destination)>2000:
+                raise ValueError('Revisa los datos del producto.')
+            if client_id and not db.session.get(Client,client_id):
+                raise ValueError('Cliente inválido.')
+            if kind=='enlace':
+                if not valid_destination(destination):
+                    raise ValueError('Introduce una dirección HTTP o HTTPS válida.')
+            else:
+                parse_content(kind,content)
+            if link is None:
+                link=ConnectLink(code=token_urlsafe(12))
+                db.session.add(link)
+            link.kind,link.title,link.description=kind,title,description
+            link.destination,link.content,link.client_id=destination,content,client_id
+            link.active=request.form.get('active')=='1'
+            db.session.commit()
+            flash('Producto Connect guardado.')
+            return redirect(url_for('admin.connect'))
+        except ValueError as exc:
+            db.session.rollback()
+            flash(str(exc))
+    return render_template('admin/connect_edit.html',link=link,clients=Client.query.order_by(Client.business).all())
+
+@bp.get('/connect/<int:link_id>/qr')
+def connect_qr(link_id):
+    import qrcode
+    link=db.get_or_404(ConnectLink,link_id)
+    qr=qrcode.QRCode(box_size=12,border=4,error_correction=qrcode.constants.ERROR_CORRECT_M)
+    qr.add_data('https://evoluciono.net'+url_for('main.connect_public',code=link.code))
+    qr.make(fit=True)
+    buffer=BytesIO()
+    qr.make_image(fill_color='black',back_color='white').save(buffer,format='PNG')
+    buffer.seek(0)
+    return send_file(buffer,mimetype='image/png',as_attachment=True,download_name='EV-CONNECT-'+link.code+'.png')

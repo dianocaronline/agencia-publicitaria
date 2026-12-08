@@ -58,3 +58,21 @@ def paquetes():
 @bp.get('/portafolio')
 def portafolio():
     return render_template('main/portafolio.html', divisions=DIVISIONS.values())
+
+from app.models import ConnectLink
+from app.services.connect import parse_content, valid_destination
+
+@bp.get('/c/<code>')
+def connect_public(code):
+    link = ConnectLink.query.filter_by(code=code,active=True).first_or_404()
+    if link.kind=='enlace' and not valid_destination(link.destination):
+        abort(404)
+    db.session.query(ConnectLink).filter_by(id=link.id,active=True).update({ConnectLink.visits:ConnectLink.visits+1},synchronize_session=False)
+    db.session.commit()
+    if link.kind=='enlace':
+        response = redirect(link.destination,code=302)
+    else:
+        response = Response(render_template('main/connect_public.html',link=link,rows=parse_content(link.kind,link.content)),mimetype='text/html')
+    response.headers['Cache-Control']='no-store'
+    response.headers['X-Robots-Tag']='noindex, nofollow'
+    return response
