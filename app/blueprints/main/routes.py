@@ -57,7 +57,8 @@ def paquetes():
 
 @bp.get('/portafolio')
 def portafolio():
-    return render_template('main/portafolio.html', divisions=DIVISIONS.values(), works=PortfolioItem.query.filter_by(published=True,authorized=True).options(defer(PortfolioItem.image)).order_by(PortfolioItem.id.desc()).limit(60).all())
+    works = db.session.query(PortfolioItem.id, PortfolioItem.title, PortfolioItem.division, PortfolioItem.description, PortfolioItem.alt, PortfolioItem.video_url, PortfolioItem.image.isnot(None).label('has_image')).filter(PortfolioItem.published.is_(True),PortfolioItem.authorized.is_(True)).order_by(PortfolioItem.id.desc()).limit(60).all()
+    return render_template('main/portafolio.html', divisions=DIVISIONS.values(), works=works)
 
 from app.models import ConnectLink
 from app.services.connect import parse_content, valid_destination

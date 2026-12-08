@@ -1,7 +1,7 @@
 import os
 import secrets
 import click
-from flask import Flask, render_template
+from flask import Flask, render_template, request
 from .extensions import db, login_manager, migrate, csrf
 
 def create_app(test_config=None):
@@ -26,7 +26,8 @@ def create_app(test_config=None):
                 _, account_id, version = user_id.split(':')
                 account = db.session.get(ClientAccount, int(account_id))
                 return account if account and account.enabled and account.session_version == int(version) else None
-            return db.session.get(User, int(user_id))
+            user = db.session.get(User, int(user_id))
+            return user if user and user.is_active else None
         except (TypeError, ValueError):
             return None
     from .blueprints.main import bp as main_bp
@@ -55,4 +56,12 @@ def create_app(test_config=None):
         bootstrap_admin(app)
         from .services.catalog import seed_catalog
         seed_catalog()
+    @app.after_request
+    def security_headers(response):
+        response.headers.setdefault('X-Content-Type-Options','nosniff')
+        response.headers.setdefault('X-Frame-Options','DENY')
+        response.headers.setdefault('Referrer-Policy','strict-origin-when-cross-origin')
+        if request.path.startswith(('/acceso/','/portal/','/os/')):
+            response.headers['Cache-Control']='no-store'
+        return response
     return app

@@ -528,3 +528,9 @@ def ia_borrador(draft_id):
             flash('Borrador guardado.')
             return redirect(url_for('admin.ia_borrador',draft_id=draft.id))
     return render_template('admin/ia_borrador.html',draft=draft)
+
+@bp.after_request
+def private_admin(response):
+    response.headers['Cache-Control']='no-store'
+    response.headers['X-Robots-Tag']='noindex, nofollow'
+    return response
