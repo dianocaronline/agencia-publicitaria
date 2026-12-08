@@ -1,14 +1,17 @@
-from flask import render_template, redirect, url_for, flash, Response
+from flask import render_template, redirect, url_for, flash, Response, request, abort
 from app.extensions import db
 from app.forms import ContactoForm
 from app.models import Lead
 from . import bp
+from .divisions import DIVISIONS
 @bp.get('/')
 def inicio():
     return render_template('main/index.html')
 @bp.route('/contacto', methods=['GET','POST'])
 def contacto():
     form = ContactoForm()
+    if request.method == 'GET' and request.args.get('servicio') in DIVISIONS:
+        form.servicio.data = request.args['servicio']
     if form.validate_on_submit():
         if not form.sitio.data:
             db.session.add(Lead(**{k:getattr(form,k).data.strip() for k in ('nombre','negocio','contacto','servicio','mensaje')}))
@@ -26,9 +29,18 @@ def robots():
 
 @bp.get('/sitemap.xml')
 def sitemap():
-    return Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://evoluciono.net/</loc></url><url><loc>https://evoluciono.net/contacto</loc></url></urlset>', mimetype='application/xml')
+    paths = [url_for('main.inicio'), url_for('main.contacto')] + [url_for('main.division', slug=slug) for slug in DIVISIONS]
+    urls = ''.join(f'<url><loc>https://evoluciono.net{path}</loc></url>' for path in paths)
+    return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls + '</urlset>', mimetype='application/xml')
 
 @bp.get('/google49143ae5087b7628.html')
 def google_verification():
     from flask import current_app
     return current_app.send_static_file('google49143ae5087b7628.html')
+
+@bp.get('/servicios/<slug>')
+def division(slug):
+    item = DIVISIONS.get(slug)
+    if item is None:
+        abort(404)
+    return render_template('main/division.html', division=item, divisions=DIVISIONS.values())
