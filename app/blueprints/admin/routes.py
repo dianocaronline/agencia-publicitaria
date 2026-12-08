@@ -130,3 +130,93 @@ def ver_cotizacion(quote_id):
 def descargar_cotizacion(quote_id):
     q=db.get_or_404(Quote,quote_id)
     return send_file(quote_pdf(q),mimetype='application/pdf',as_attachment=True,download_name=q.folio+'.pdf')
+
+from app.models import Client, Project, ProjectTask, ProjectPayment
+from sqlalchemy.exc import IntegrityError
+
+PROJECT_STATES = ('pendiente','en_proceso','revision','entregado','cancelado')
+
+@bp.get('/clientes')
+def clientes():
+    return render_template('admin/clientes.html', clients=Client.query.order_by(Client.id.desc()).all())
+
+@bp.get('/proyectos')
+def proyectos():
+    return render_template('admin/proyectos.html', projects=Project.query.order_by(Project.id.desc()).all())
+
+@bp.post('/cotizaciones/<int:quote_id>/aceptar')
+def aceptar_cotizacion(quote_id):
+    q = db.get_or_404(Quote, quote_id)
+    existing = Project.query.filter_by(quote_id=q.id).first()
+    if existing:
+        return redirect(url_for('admin.proyecto',project_id=existing.id))
+    if q.valid_until < date.today():
+        flash('Cotización vencida. Genera una nueva antes de aceptar.')
+        return redirect(url_for('admin.ver_cotizacion',quote_id=q.id))
+    if request.form.get('confirmar') != 'si':
+        abort(400)
+    try:
+        lead = db.session.get(Lead,q.lead_id)
+        client = Client.query.filter_by(lead_id=q.lead_id).first()
+        if client is None:
+            client = Client(lead_id=q.lead_id,name=q.customer,business=q.business,contact=q.contact)
+            db.session.add(client)
+            db.session.flush()
+        project = Project(quote_id=q.id,client_id=client.id,title=('Proyecto '+q.folio+' / '+q.business)[:200])
+        db.session.add(project)
+        db.session.flush()
+        for line in q.lines:
+            db.session.add(ProjectTask(project_id=project.id,title=(line.description+' × '+str(line.quantity))[:200]))
+        lead.estado = 'cerrado'
+        db.session.commit()
+        return redirect(url_for('admin.proyecto',project_id=project.id))
+    except IntegrityError:
+        db.session.rollback()
+        flash('La operación no se completó. Revisa si el proyecto ya existe.')
+        return redirect(url_for('admin.ver_cotizacion',quote_id=q.id))
+
+@bp.get('/proyectos/<int:project_id>')
+def proyecto(project_id):
+    p = db.get_or_404(Project,project_id)
+    paid = sum((x.amount for x in p.payments),Decimal('0'))
+    return render_template('admin/proyecto.html',p=p,paid=paid,balance=p.quote.total-paid,states=PROJECT_STATES,today=date.today().isoformat())
+
+@bp.post('/proyectos/<int:project_id>/actualizar')
+def actualizar_proyecto(project_id):
+    p = db.get_or_404(Project,project_id)
+    action = request.form.get('action')
+    try:
+        if action == 'status':
+            status = request.form.get('status')
+            title = request.form.get('title','').strip()
+            if status not in PROJECT_STATES or not title or len(title)>200:
+                raise ValueError('Datos de proyecto inválidos.')
+            due = request.form.get('due_date','')
+            p.due_date = date.fromisoformat(due) if due else None
+            p.title,p.status = title,status
+        elif action == 'task':
+            title = request.form.get('title','').strip()
+            if not title or len(title)>200:
+                raise ValueError('Actividad inválida.')
+            db.session.add(ProjectTask(project_id=p.id,title=title))
+        elif action == 'toggle':
+            task = ProjectTask.query.filter_by(id=request.form.get('task_id',type=int),project_id=p.id).first_or_404()
+            task.done = request.form.get('done') == '1'
+        elif action == 'payment':
+            # Serialize payments for this project on PostgreSQL.
+            p = Project.query.filter_by(id=p.id).with_for_update().one()
+            amount = money(Decimal(request.form.get('amount','')))
+            paid_on = date.fromisoformat(request.form.get('paid_on',''))
+            paid = db.session.query(db.func.sum(ProjectPayment.amount)).filter_by(project_id=p.id).scalar() or Decimal('0')
+            reference = request.form.get('reference','').strip()
+            if not amount.is_finite() or not 0<amount<=p.quote.total-paid or paid_on>date.today() or not reference or len(reference)>200:
+                raise ValueError('Revisa importe, fecha y referencia. No se permite superar el saldo.')
+            db.session.add(ProjectPayment(project_id=p.id,amount=amount,paid_on=paid_on,reference=reference))
+        else:
+            abort(400)
+        db.session.commit()
+        flash('Proyecto actualizado.')
+    except (ValueError,InvalidOperation,OverflowError) as exc:
+        db.session.rollback()
+        flash(str(exc) if isinstance(exc,ValueError) else 'Importe inválido.')
+    return redirect(url_for('admin.proyecto',project_id=project_id))

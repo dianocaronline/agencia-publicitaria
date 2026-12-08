@@ -72,3 +72,40 @@ class QuoteLine(db.Model):
     quantity = db.Column(db.Integer, nullable=False)
     price = db.Column(db.Numeric(12,2), nullable=False)
     amount = db.Column(db.Numeric(16,2), nullable=False)
+
+class Client(db.Model):
+    __tablename__ = 'clients'
+    id = db.Column(db.Integer, primary_key=True)
+    lead_id = db.Column(db.Integer, db.ForeignKey('leads.id'), unique=True, nullable=False)
+    name = db.Column(db.String(120), nullable=False)
+    business = db.Column(db.String(150), nullable=False)
+    contact = db.Column(db.String(150), nullable=False)
+
+class Project(db.Model):
+    __tablename__ = 'projects'
+    id = db.Column(db.Integer, primary_key=True)
+    quote_id = db.Column(db.Integer, db.ForeignKey('quotes.id'), unique=True, nullable=False)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    status = db.Column(db.String(20), nullable=False, default='pendiente')
+    due_date = db.Column(db.Date, nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    client = db.relationship('Client')
+    quote = db.relationship('Quote')
+    tasks = db.relationship('ProjectTask', order_by='ProjectTask.id')
+    payments = db.relationship('ProjectPayment', order_by='ProjectPayment.id')
+
+class ProjectTask(db.Model):
+    __tablename__ = 'project_tasks'
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id'), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    done = db.Column(db.Boolean, nullable=False, default=False)
+
+class ProjectPayment(db.Model):
+    __tablename__ = 'project_payments'
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id'), nullable=False)
+    amount = db.Column(db.Numeric(16,2), nullable=False)
+    paid_on = db.Column(db.Date, nullable=False)
+    reference = db.Column(db.String(200), nullable=False)
