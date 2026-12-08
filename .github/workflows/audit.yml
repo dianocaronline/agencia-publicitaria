@@ -1,0 +1,47 @@
+name: Auditoria PostgreSQL visual y carga
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: audit
+          POSTGRES_PASSWORD: audit
+          POSTGRES_DB: evoluciono_audit
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U audit -d evoluciono_audit" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      AUDIT_POSTGRES_URL: postgresql+psycopg://audit:audit@127.0.0.1:5432/evoluciono_audit
+      DATABASE_URL: postgresql+psycopg://audit:audit@127.0.0.1:5432/evoluciono_audit
+      SECRET_KEY: disposable-ci-only
+      COOKIE_SECURE: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m unittest discover -s tests -v
+      - run: |
+          gunicorn wsgi:app --bind 127.0.0.1:8000 --workers 1 --threads 4 > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/salud && exit 0; sleep 1; done
+          cat server.log
+          exit 1
+      - run: python tests/audit_browser.py
+      - run: python tests/audit_load.py
+        if: success() || failure()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-results
+          path: |
+            audit-results/
+            server.log
