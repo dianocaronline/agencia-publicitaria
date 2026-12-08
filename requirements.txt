@@ -24,3 +24,5 @@ WTForms==3.3.2
 reportlab>=4.2,<5
 
 qrcode[pil]>=8,<9
+
+openai>=1.66,<3

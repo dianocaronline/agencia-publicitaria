@@ -202,3 +202,13 @@ class PortfolioItem(db.Model):
     @property
     def has_image(self):
         return self.image is not None
+
+class AIDraft(db.Model):
+    __tablename__ = 'ai_drafts'
+    id = db.Column(db.Integer, primary_key=True)
+    kind = db.Column(db.String(30), nullable=False)
+    title = db.Column(db.String(150), nullable=False)
+    brief = db.Column(db.Text, nullable=False)
+    output = db.Column(db.Text, nullable=False)
+    model = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(db.DateTime, server_default=db.func.now(), nullable=False)

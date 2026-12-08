@@ -486,3 +486,45 @@ def editar_trabajo(item_id=None):
             db.session.rollback()
             flash(str(exc))
     return render_template('admin/trabajo.html',item=item,divisions=SLOTS[1:])
+
+from app.models import AIDraft
+from app.services.ai import TASKS, generate_draft
+from openai import APIError
+
+@bp.route('/ia',methods=['GET','POST'])
+def ia():
+    if request.method=='POST':
+        kind=request.form.get('kind')
+        title=request.form.get('title','').strip()
+        brief=request.form.get('brief','').strip()
+        if kind not in TASKS or not title or len(title)>150 or not 20<=len(brief)<=5000 or request.form.get('consent')!='1':
+            flash('Revisa el título, tipo, brief y autorización de envío.')
+        else:
+            try:
+                output,model=generate_draft(kind,brief)
+                draft=AIDraft(kind=kind,title=title,brief=brief,output=output,model=model)
+                db.session.add(draft)
+                db.session.commit()
+                return redirect(url_for('admin.ia_borrador',draft_id=draft.id))
+            except ValueError as exc:
+                db.session.rollback()
+                flash(str(exc))
+            except APIError:
+                db.session.rollback()
+                flash('No se pudo generar el borrador. Revisa la configuración, saldo y disponibilidad del proveedor.')
+    drafts=AIDraft.query.order_by(AIDraft.id.desc()).limit(50).all()
+    return render_template('admin/ia.html',tasks=TASKS,drafts=drafts)
+
+@bp.route('/ia/<int:draft_id>',methods=['GET','POST'])
+def ia_borrador(draft_id):
+    draft=db.get_or_404(AIDraft,draft_id)
+    if request.method=='POST':
+        output=request.form.get('output','').strip()
+        if not output or len(output)>30000:
+            flash('El texto debe contener entre 1 y 30000 caracteres.')
+        else:
+            draft.output=output
+            db.session.commit()
+            flash('Borrador guardado.')
+            return redirect(url_for('admin.ia_borrador',draft_id=draft.id))
+    return render_template('admin/ia_borrador.html',draft=draft)
