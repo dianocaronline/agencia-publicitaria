@@ -42,3 +42,33 @@ class CatalogProduct(db.Model):
         return dict(id=self.id, division=self.division, name=self.name,
                     price=(format(self.price, ',.2f').removesuffix('.00') if self.price is not None else ''),
                     unit=self.unit, features=self.features.splitlines(), is_package=self.is_package)
+
+class Quote(db.Model):
+    __tablename__ = 'quotes'
+    id = db.Column(db.Integer, primary_key=True)
+    lead_id = db.Column(db.Integer, db.ForeignKey('leads.id'), nullable=False)
+    customer = db.Column(db.String(120), nullable=False)
+    business = db.Column(db.String(150), nullable=False)
+    contact = db.Column(db.String(150), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    valid_until = db.Column(db.Date, nullable=False)
+    subtotal = db.Column(db.Numeric(16,2), nullable=False)
+    discount = db.Column(db.Numeric(16,2), nullable=False)
+    tax_rate = db.Column(db.Numeric(5,2), nullable=False)
+    tax = db.Column(db.Numeric(16,2), nullable=False)
+    total = db.Column(db.Numeric(16,2), nullable=False)
+    notes = db.Column(db.Text, nullable=False)
+    lines = db.relationship('QuoteLine', cascade='all, delete-orphan', order_by='QuoteLine.id')
+    @property
+    def folio(self):
+        return f'EV-COT-{self.id:06d}'
+
+class QuoteLine(db.Model):
+    __tablename__ = 'quote_lines'
+    id = db.Column(db.Integer, primary_key=True)
+    quote_id = db.Column(db.Integer, db.ForeignKey('quotes.id'), nullable=False)
+    description = db.Column(db.String(200), nullable=False)
+    unit = db.Column(db.String(50), nullable=False)
+    quantity = db.Column(db.Integer, nullable=False)
+    price = db.Column(db.Numeric(12,2), nullable=False)
+    amount = db.Column(db.Numeric(16,2), nullable=False)
