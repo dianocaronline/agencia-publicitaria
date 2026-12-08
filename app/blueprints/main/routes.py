@@ -4,6 +4,7 @@ from app.forms import ContactoForm
 from app.models import Lead
 from . import bp
 from .divisions import DIVISIONS
+from .catalog import CATALOG
 @bp.get('/')
 def inicio():
     return render_template('main/index.html')
@@ -12,6 +13,11 @@ def contacto():
     form = ContactoForm()
     if request.method == 'GET' and request.args.get('servicio') in DIVISIONS:
         form.servicio.data = request.args['servicio']
+    if request.method == 'GET':
+        product = CATALOG.get(request.args.get('producto', ''))
+        if product:
+            form.servicio.data = product['division']
+            form.mensaje.data = 'Me interesa: ' + product['name'] + '. Solicito información y cotización.'
     if form.validate_on_submit():
         if not form.sitio.data:
             db.session.add(Lead(**{k:getattr(form,k).data.strip() for k in ('nombre','negocio','contacto','servicio','mensaje')}))
@@ -29,7 +35,7 @@ def robots():
 
 @bp.get('/sitemap.xml')
 def sitemap():
-    paths = [url_for('main.inicio'), url_for('main.contacto')] + [url_for('main.division', slug=slug) for slug in DIVISIONS]
+    paths = [url_for('main.inicio'), url_for('main.contacto'), url_for('main.paquetes'), url_for('main.portafolio')] + [url_for('main.division', slug=slug) for slug in DIVISIONS]
     urls = ''.join(f'<url><loc>https://evoluciono.net{path}</loc></url>' for path in paths)
     return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls + '</urlset>', mimetype='application/xml')
 
@@ -43,4 +49,12 @@ def division(slug):
     item = DIVISIONS.get(slug)
     if item is None:
         abort(404)
-    return render_template('main/division.html', division=item, divisions=DIVISIONS.values())
+    return render_template('main/division.html', division=item, divisions=DIVISIONS.values(), offers=[p for p in CATALOG.values() if p['division'] == slug])
+
+@bp.get('/paquetes')
+def paquetes():
+    return render_template('main/paquetes.html', offers=list(CATALOG.values()), divisions=DIVISIONS)
+
+@bp.get('/portafolio')
+def portafolio():
+    return render_template('main/portafolio.html', divisions=DIVISIONS.values())
