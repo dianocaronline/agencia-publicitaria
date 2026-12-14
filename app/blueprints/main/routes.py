@@ -95,7 +95,7 @@ def site_image(slot):
         abort(404)
     item=db.session.get(SiteImage,slot)
     if item is None:
-        return redirect(url_for('static',filename='img/'+slot+'.svg'),code=302)
+        return redirect(url_for('static',filename='publicidad/'+slot+'.webp'),code=302)
     return Response(item.data,mimetype='image/webp',headers={'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'})
 
 @bp.get('/portafolio/<int:item_id>/imagen')
